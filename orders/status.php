@@ -3,11 +3,13 @@ require_once __DIR__ . '/../includes/layout.php';
 
 $orderNo = (int)($_GET['order_no'] ?? $_POST['order_no'] ?? 0);
 $o = q_one('SELECT * FROM v_order_summary WHERE order_no = ?', [$orderNo]);
-if (!$o || $o['is_deleted']) { flash('error', 'Order not found.'); redirect('orders/'); }
+if (!$o) { flash('error', 'Order not found.'); redirect('orders/'); }
 
 $isDelivery = $o['order_type'] === 'Delivery';
-$locked = in_array($o['order_status'], STATUS_FINAL, true);
-$options = $isDelivery ? STATUS_DELIVERY : STATUS_WALKIN;
+$locked = in_array($o['order_status'], ['Released', 'Delivered', 'Cancelled'], true);
+$options = $isDelivery
+    ? ['Received', 'Preparing', 'To be Delivered', 'Cancelled']
+    : STATUS_WALKIN;
 $error = null;
 
 if (!$locked && is_post()) {
@@ -28,27 +30,42 @@ if (!$locked && is_post()) {
     }
 }
 
-page_start('Change Status', 'orders', ['sub' => order_label($orderNo) . ' · ' . $o['customer_name'],
-    'actions' => head_link('orders/', '← Order list', 'btn btn-light')]); ?>
+page_start('Change Status', 'orders', [
+    'sub' => order_label($orderNo) . ' · ' . $o['customer_name'],
+    'actions' => head_link('orders/', '← All orders', 'secondary outline btn-sm'),
+]); ?>
 <?php if ($error): ?><div class="flash flash-error"><?= e($error) ?></div><?php endif; ?>
-<section class="card" style="max-width:560px">
-  <h2>Update status</h2>
-  <div class="card-body">
-  <p>Current status: <?= status_badge($o['order_status']) ?></p>
+
+<article class="card-narrow">
+  <header>
+    <h2>Order status</h2>
+    <?= status_badge($o['order_status']) ?>
+  </header>
+
   <?php if ($locked): ?>
-    <div class="note-box">This order is finished (<?= e($o['order_status']) ?>), so its status is locked. You can archive it from the Orders list if you no longer want to see it.</div>
+    <div class="callout" style="margin-bottom:0">
+      This order is finished (<b><?= e($o['order_status']) ?></b>), so its status is locked.
+    </div>
   <?php else: ?>
+    <?php if ($isDelivery): ?>
+      <div class="callout">
+        Dispatching an order or marking it delivered/failed is handled on the <a href="<?= e(url('deliveries/')) ?>">Delivery Board</a> so the <code>Delivery</code> record stays synchronized.
+      </div>
+    <?php endif; ?>
     <form method="post">
       <?= csrf_field() ?><input type="hidden" name="order_no" value="<?= $orderNo ?>">
-      <label class="f"><span>New status</span>
+      <label>
+        <span>New status</span>
         <select name="status">
           <?php foreach ($options as $s): ?><option <?= $s === $o['order_status'] ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach; ?>
-        </select></label>
-      <p class="muted small">Once an order is Released, Delivered, Delivery Unsuccessful or Cancelled it is finished: it can no longer be edited, and it can then be archived. “Cancelled” also stops further payments.</p>
-      <div class="form-actions"><button class="btn btn-primary">Update status</button>
-        <a class="btn btn-light" href="<?= e(url('orders/view.php?order_no=' . $orderNo)) ?>">Cancel</a></div>
+        </select>
+        <small class="muted">“Cancelled” stops further payments and cannot be reopened.</small>
+      </label>
+      <div class="form-actions">
+        <button type="submit">Update status</button>
+        <a role="button" class="secondary outline" href="<?= e(url('orders/view.php?order_no=' . $orderNo)) ?>">Cancel</a>
+      </div>
     </form>
   <?php endif; ?>
-  </div>
-</section>
+</article>
 <?php page_end();

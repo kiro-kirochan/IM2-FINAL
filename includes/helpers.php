@@ -28,26 +28,32 @@ function order_label($no): string { return 'ORD-' . $no; }
 function stub_label($no): string { return $no ? 'STUB-' . str_pad((string)$no, 4, '0', STR_PAD_LEFT) : 'Pending'; }
 
 // ---- Business constants (mirror the CHECK constraints) ---------------
-const STATUS_WALKIN   = ['Received', 'Preparing', 'Ready for Pickup', 'Released', 'Cancelled'];
-const STATUS_DELIVERY = ['Received', 'Preparing', 'To be Delivered', 'Out for Delivery', 'Delivered', 'Delivery Unsuccessful', 'Cancelled'];
-const STATUS_FINAL    = ['Released', 'Delivered', 'Delivery Unsuccessful', 'Cancelled'];
-const CONTAINER_TYPES = ['Slim', 'Round', 'Small Bottle'];
-const SERVICE_TYPES   = ['Refill Only', 'Buy Container', 'Refill + New Container'];
+const WALKIN_CUSTOMER_ID = 9;
+const STATUS_WALKIN      = ['Received', 'Preparing', 'Ready for Pickup', 'Released', 'Cancelled'];
+const STATUS_DELIVERY    = ['Received', 'Preparing', 'To be Delivered', 'Out for Delivery', 'Delivered', 'Delivery Unsuccessful', 'Cancelled'];
+const STATUS_FINAL       = ['Released', 'Delivered', 'Delivery Unsuccessful', 'Cancelled'];
+const CONTAINER_TYPES    = ['Slim', 'Round', 'Small Bottle'];
+const SERVICE_TYPES      = ['Refill Only', 'Buy Container', 'Refill + New Container'];
+
+function is_walkin_customer(int $customerId): bool
+{
+    return $customerId === WALKIN_CUSTOMER_ID;
+}
 
 function status_badge(string $s): string
 {
     $cls = match (true) {
         in_array($s, ['Released', 'Delivered'], true) => 'b-ok',
         $s === 'Cancelled', $s === 'Delivery Unsuccessful' => 'b-bad',
-        in_array($s, ['Out for Delivery', 'Ready for Pickup', 'To be Delivered'], true) => 'b-aqua',
-        default => 'b-sun',
+        in_array($s, ['Out for Delivery', 'Ready for Pickup', 'To be Delivered'], true) => 'b-info',
+        default => 'b-warn',
     };
     return '<span class="badge ' . $cls . '">' . e($s) . '</span>';
 }
 function pay_badge(string $status, $balance = null): string
 {
-    $map = ['Paid' => ['b-ok', 'Paid'], 'Partial' => ['b-sun', 'Partial'], 'Unpaid' => ['b-bad', 'Unpaid']];
-    [$cls, $txt] = $map[$status] ?? ['b-sun', $status];
+    $map = ['Paid' => ['b-ok', 'Paid'], 'Partial' => ['b-warn', 'Partial'], 'Unpaid' => ['b-bad', 'Unpaid']];
+    [$cls, $txt] = $map[$status] ?? ['b-warn', $status];
     $extra = ($balance !== null && $status !== 'Paid') ? ' · ' . peso($balance) : '';
     return '<span class="badge ' . $cls . '">' . e($txt . $extra) . '</span>';
 }
@@ -89,45 +95,48 @@ function clean_phone(string $raw, ?string &$error = null): ?string
     return '0' . substr(preg_replace('/^(\+?63|0)/', '', $p), 0);
 }
 
-// ---- Soft delete / restore (calls the stored procedure) ---------------
-const ENTITIES = ['customers', 'orders'];
-
-function set_deleted(string $entity, string $id, int $flag): bool
-{
-    if (!in_array($entity, ENTITIES, true)) return false;
-    try {
-        q('CALL sp_set_deleted(?, ?, ?)', [$entity, $id, $flag]);
-        return true;
-    } catch (PDOException $e) {
-        flash('error', db_message($e));
-        return false;
-    }
-}
-
-// Small POST form used for Archive / Restore buttons
-function action_form(string $path, array $fields, string $label, string $class = 'btn btn-sm', ?string $confirm = null): string
+// Small POST form used for quick status / delete buttons
+function action_form(string $path, array $fields, string $label, string $class = 'secondary outline btn-xs', ?string $confirm = null): string
 {
     $h = '<form method="post" action="' . e(url($path)) . '" class="inline"'
        . ($confirm ? ' data-confirm="' . e($confirm) . '"' : '') . '>' . csrf_field();
     foreach ($fields as $k => $v) {
         $h .= '<input type="hidden" name="' . e($k) . '" value="' . e($v) . '">';
     }
-    return $h . '<button class="' . e($class) . '">' . e($label) . '</button></form>';
+    return $h . '<button type="submit" class="' . e($class) . '">' . e($label) . '</button></form>';
+}
+
+// POST form styled as a clean item inside a <details class="dropdown row-menu"> list
+function menu_action_form(string $path, array $fields, string $label, string $class = 'dropdown-danger', ?string $confirm = null): string
+{
+    $h = '<form method="post" action="' . e(url($path)) . '"'
+       . ($confirm ? ' data-confirm="' . e($confirm) . '"' : '') . '>' . csrf_field();
+    foreach ($fields as $k => $v) {
+        $h .= '<input type="hidden" name="' . e($k) . '" value="' . e($v) . '">';
+    }
+    return $h . '<button type="submit" class="' . e($class) . '">' . e($label) . '</button></form>';
 }
 
 // ---- Lookup lists used by several pages ------------------------------
-function zones(bool $withArchived = false): array
+function zones(): array
 {
-    return q_all('SELECT * FROM delivery_zones ' . ($withArchived ? '' : 'WHERE is_deleted = 0 ') . 'ORDER BY barangay');
+    return q_all('SELECT * FROM delivery_zones ORDER BY barangay');
 }
-function active_customers(): array
+function registered_customers(): array
 {
     return q_all('SELECT c.*, z.barangay, z.delivery_fee FROM customers c
                   LEFT JOIN delivery_zones z ON z.zone_id = c.zone_id
-                  WHERE c.is_deleted = 0 ORDER BY c.is_system DESC, c.full_name');
+                  WHERE c.is_registered = 1
+                  ORDER BY (c.customer_id = ' . WALKIN_CUSTOMER_ID . ') DESC, c.full_name');
 }
-function active_products(): array
+function all_customers(): array
 {
-    // Water refilling is the only service, so only the refill gallon types are offered.
-    return q_all("SELECT * FROM products WHERE is_deleted = 0 AND service_type = 'Refill Only' ORDER BY product_name");
+    return q_all('SELECT c.*, z.barangay, z.delivery_fee FROM customers c
+                  LEFT JOIN delivery_zones z ON z.zone_id = c.zone_id
+                  ORDER BY c.is_registered DESC, (c.customer_id = ' . WALKIN_CUSTOMER_ID . ') DESC, c.full_name');
+}
+function all_services(): array
+{
+    return q_all("SELECT * FROM services
+                  ORDER BY FIELD(service_type, 'Refill Only', 'Refill + New Container', 'Buy Container'), service_name");
 }
