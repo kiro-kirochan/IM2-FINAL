@@ -14,6 +14,7 @@ $today = q_one("SELECT
     (SELECT COUNT(*) FROM v_order_summary WHERE order_status <> 'Cancelled' AND balance > 0) AS unpaid_count,
     (SELECT COUNT(*) FROM delivery WHERE delivery_status = 'Dispatched') AS on_road,
     (SELECT COUNT(*) FROM orders WHERE order_type = 'Delivery' AND order_status IN ('Received','Preparing','To be Delivered')) AS waiting_dispatch,
+    (SELECT COUNT(*) FROM riders) AS riders_count,
     (SELECT COUNT(*) FROM services) AS services_count");
 
 $queue = q_all("SELECT * FROM v_order_summary
@@ -80,7 +81,7 @@ page_start('Dashboard', 'dashboard', [
             <td>
               <a class="row-primary-link" href="<?= e(url('orders/view.php?order_no=' . $o['order_no'])) ?>"><?= e($o['customer_name']) ?></a>
               <span class="muted small" style="white-space:nowrap">· <?= e(order_label($o['order_no'])) ?></span><br>
-              <span class="muted small"><?= e($o['order_type']) ?><?= $o['barangay'] && $o['order_type'] === 'Delivery' ? ' · ' . e($o['barangay']) : '' ?></span>
+              <span class="muted small"><?= e($o['order_type']) ?><?= $o['barangay'] && $o['order_type'] === 'Delivery' ? ' · ' . e($o['barangay']) : '' ?><?= !empty($o['rider_name']) && $o['order_status'] === 'Out for Delivery' ? ' · Rider: ' . e($o['rider_name']) : '' ?></span>
             </td>
             <td><?= status_badge($o['order_status']) ?></td>
             <td class="num"><?= pay_badge($o['payment_status'], $o['balance']) ?></td>
@@ -109,6 +110,8 @@ page_start('Dashboard', 'dashboard', [
         <dd><a href="<?= e(url('deliveries/')) ?>"><?= (int)$today['on_road'] ?> active</a></dd>
         <dt>Waiting for dispatch</dt>
         <dd><a href="<?= e(url('deliveries/')) ?>"><?= (int)$today['waiting_dispatch'] ?> queued</a></dd>
+        <dt>Delivery riders</dt>
+        <dd><a href="<?= e(url('riders/')) ?>"><?= (int)$today['riders_count'] ?> registered</a></dd>
         <dt>Services catalog</dt>
         <dd><a href="<?= e(url('services/')) ?>"><?= (int)$today['services_count'] ?> configured</a></dd>
       </dl>

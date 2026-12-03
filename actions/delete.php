@@ -34,6 +34,10 @@ try {
             q('DELETE FROM delivery_zones WHERE zone_id = ?', [(int)$id]);
             flash('ok', 'Barangay removed.');
             break;
+        case 'riders':
+            q('DELETE FROM riders WHERE rider_id = ?', [(int)$id]);
+            flash('ok', 'Rider removed.');
+            break;
         case 'cancel_order':
             $orderNo = (int)$id;
             $cur = q_val('SELECT order_status FROM orders WHERE order_no = ?', [$orderNo]);

@@ -47,6 +47,16 @@ WHERE o.order_status <> 'Cancelled'
 GROUP BY s.service_code, s.service_name, s.container_type, s.service_type
 ORDER BY sales_amount DESC;
 
+-- Q6. Delivery assignments per rider (including riders with zero deliveries)
+SELECT r.rider_id, r.rider_name, r.vehicle, r.rider_contact_number,
+       COUNT(d.delivery_id)                        AS total_dispatches,
+       COALESCE(SUM(d.delivery_status = 'Delivered'), 0)  AS completed,
+       COALESCE(SUM(d.delivery_status = 'Dispatched'), 0) AS out_now
+FROM riders r
+LEFT JOIN delivery d ON d.rider_id = r.rider_id
+GROUP BY r.rider_id, r.rider_name, r.vehicle, r.rider_contact_number
+ORDER BY total_dispatches DESC, r.rider_name;
+
 -- ---------------------------------------------------------------------
 -- B. VIEWS  (v_order_summary, v_daily_sales)
 -- ---------------------------------------------------------------------

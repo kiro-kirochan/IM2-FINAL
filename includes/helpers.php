@@ -122,6 +122,10 @@ function zones(): array
 {
     return q_all('SELECT * FROM delivery_zones ORDER BY barangay');
 }
+function riders(): array
+{
+    return q_all('SELECT * FROM riders ORDER BY rider_name');
+}
 function registered_customers(): array
 {
     return q_all('SELECT c.*, z.barangay, z.delivery_fee FROM customers c

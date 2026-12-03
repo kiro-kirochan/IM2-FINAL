@@ -10,7 +10,9 @@ $items = q_all('SELECT oq.*, s.service_name, s.container_type, s.service_type
                 WHERE oq.order_no = ? ORDER BY s.service_name', [$orderNo]);
 $payments = q_all('SELECT * FROM payment WHERE order_no = ? ORDER BY payment_date, payment_id', [$orderNo]);
 $delivery = $o['order_type'] === 'Delivery'
-    ? q_one('SELECT * FROM delivery WHERE order_no = ?', [$orderNo])
+    ? q_one('SELECT d.*, r.rider_name, r.vehicle, r.rider_contact_number
+             FROM delivery d JOIN riders r ON r.rider_id = d.rider_id
+             WHERE d.order_no = ?', [$orderNo])
     : null;
 $zoneRow = $o['order_type'] === 'Delivery' ? ['street' => $o['street'], 'barangay' => $o['barangay']] : null;
 
@@ -50,7 +52,10 @@ page_start(order_label($orderNo), 'orders', [
         <dt>Queue #</dt><dd><span class="ticket">#<?= (int)$o['queue_no'] ?></span></dd>
         <dt>Customer</dt><dd><a href="<?= e(url('customers/view.php?customer_id=' . $o['customer_id'])) ?>"><?= e($o['customer_name']) ?></a><?= empty($o['is_registered']) ? ' <span class="badge b-warn">One-time</span>' : '' ?><?= $o['contact_number'] ? ' · ' . e($o['contact_number']) : '' ?></dd>
         <?php if ($zoneRow): ?><dt>Deliver to</dt><dd><?= e($zoneRow['street']) ?>, Brgy. <?= e($zoneRow['barangay']) ?></dd><?php endif; ?>
-        <?php if ($delivery): ?><dt>Delivery record</dt><dd><?= e($delivery['delivery_status']) ?> (Delivery #<?= (int)$delivery['delivery_id'] ?>)</dd><?php endif; ?>
+        <?php if ($delivery): ?>
+          <dt>Delivery record</dt><dd><?= e($delivery['delivery_status']) ?> (Delivery #<?= (int)$delivery['delivery_id'] ?>)</dd>
+          <dt>Assigned rider</dt><dd><?= e($delivery['rider_name']) ?> · <?= e($delivery['vehicle']) ?> · <?= e($delivery['rider_contact_number']) ?></dd>
+        <?php endif; ?>
         <dt>Order total</dt><dd><?= peso($o['order_total']) ?></dd>
         <dt>Paid / Balance</dt><dd><?= peso($o['total_paid']) ?> / <b><?= peso($o['balance']) ?></b></dd>
       </dl>

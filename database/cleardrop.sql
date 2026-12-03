@@ -1,6 +1,6 @@
 -- =====================================================================
 --  ClearDrop Water Refilling Station Ordering & Delivery System
---  IT116 - Information Management 2  |  Final Project (Normalized 8-Table ERD)
+--  IT116 - Information Management 2  |  Final Project (Normalized 9-Table ERD)
 --  Target: MySQL 8.0+ / MariaDB 10.4+ (bundled with XAMPP)
 --
 --  HOW TO IMPORT (XAMPP):
@@ -12,7 +12,7 @@
 --  WARNING: this script DROPS and recreates the database cleardrop_db.
 --           Re-importing resets local data to the sample dataset.
 --
---  NORMALIZED 8-TABLE SCHEMA (1-to-1 with the Finalized 3NF ERD):
+--  NORMALIZED 9-TABLE SCHEMA (1-to-1 with the Finalized 3NF ERD):
 --    1. delivery_zones  (zone_id PK, barangay UQ, delivery_fee)
 --    2. customers       (customer_id PK, full_name, contact_number, street, zone_id FK, is_registered)
 --    3. services        (service_code PK, service_name, container_type, service_type, unit_price)
@@ -20,7 +20,8 @@
 --    5. order_quantity  ((order_no, service_code) PK/FK, qty, unit_price_charged)
 --    6. claim_stubs     (stub_no PK, order_no FK/UQ, issued_date)
 --    7. payment         (payment_id PK, order_no FK, receipt_no UQ, payment_date, amount_paid)
---    8. delivery        (delivery_id PK, order_no FK/UQ, delivery_status)
+--    8. riders          (rider_id PK, rider_name, vehicle, rider_contact_number)
+--    9. delivery        (delivery_id PK, rider_id FK, order_no FK/UQ, delivery_status)
 -- =====================================================================
 
 DROP DATABASE IF EXISTS cleardrop_db;
@@ -31,7 +32,7 @@ SET time_zone = '+08:00';
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- ---------------------------------------------------------------------
--- 1. TABLES (8 Normalized Entities)
+-- 1. TABLES (9 Normalized Entities)
 -- ---------------------------------------------------------------------
 
 CREATE TABLE delivery_zones (
@@ -111,10 +112,19 @@ CREATE TABLE payment (
   CONSTRAINT ck_payment_amount  CHECK (amount_paid > 0)
 ) ENGINE=InnoDB;
 
+CREATE TABLE riders (
+  rider_id              INT AUTO_INCREMENT PRIMARY KEY,
+  rider_name            VARCHAR(100) NOT NULL,
+  vehicle               VARCHAR(50)  NOT NULL,
+  rider_contact_number  VARCHAR(20)  NOT NULL
+) ENGINE=InnoDB;
+
 CREATE TABLE delivery (
   delivery_id      INT AUTO_INCREMENT PRIMARY KEY,
+  rider_id         INT NOT NULL,
   order_no         INT NOT NULL,
   delivery_status  VARCHAR(30) NOT NULL DEFAULT 'Dispatched',
+  CONSTRAINT fk_delivery_rider  FOREIGN KEY (rider_id) REFERENCES riders(rider_id),
   CONSTRAINT uq_delivery_order  UNIQUE (order_no),
   CONSTRAINT fk_delivery_order  FOREIGN KEY (order_no) REFERENCES orders(order_no),
   CONSTRAINT ck_delivery_status CHECK (delivery_status IN ('Dispatched','Delivered','Failed'))
@@ -126,7 +136,7 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- 2. VIEWS
 -- ---------------------------------------------------------------------
 
--- Computed per-order summary (totals, balances, payment status, and daily queue #)
+-- Computed per-order summary (totals, balances, payment status, daily queue #, and rider info)
 CREATE ALGORITHM=TEMPTABLE VIEW v_order_summary AS
 SELECT
   o.order_no,
@@ -154,6 +164,10 @@ SELECT
   END AS payment_status,
   cs.stub_no,
   d.delivery_id,
+  d.rider_id,
+  r.rider_name,
+  r.vehicle AS rider_vehicle,
+  r.rider_contact_number,
   d.delivery_status
 FROM orders o
 JOIN customers c           ON c.customer_id = o.customer_id
@@ -169,7 +183,8 @@ LEFT JOIN (
   GROUP BY order_no
 ) p ON p.order_no = o.order_no
 LEFT JOIN claim_stubs cs   ON cs.order_no = o.order_no
-LEFT JOIN delivery d       ON d.order_no = o.order_no;
+LEFT JOIN delivery d       ON d.order_no = o.order_no
+LEFT JOIN riders r         ON r.rider_id = d.rider_id;
 
 -- Daily sales report (total payments collected per day)
 CREATE VIEW v_daily_sales AS
@@ -462,6 +477,12 @@ INSERT INTO services (service_code, service_name, container_type, service_type, 
  ('SLM-NEW','Slim Gallon with Water (New Container)','Slim','Refill + New Container',225.00),
  ('RND-NEW','Round Gallon with Water (New Container)','Round','Refill + New Container',200.00);
 
+INSERT INTO riders (rider_id, rider_name, vehicle, rider_contact_number) VALUES
+ (1,'Marco Villanueva','Tricycle (Sidecar)','09171112201'),
+ (2,'Jomar Bongalon','Kolong-Kolong 150cc','09281112202'),
+ (3,'Noel Serrano','Multicab Van','09391112203'),
+ (4,'Arnel Pineda','Motorcycle w/ Rack','09501112204');
+
 -- Past orders (Nov 10-12) --------------------------------------------------
 INSERT INTO orders (order_no, customer_id, order_type, order_date) VALUES
  (1001,1,'Delivery','2026-11-10 08:15:00'),
@@ -507,13 +528,13 @@ INSERT INTO payment (order_no, receipt_no, payment_date, amount_paid) VALUES
  (1012,'RCPT-2026-0010', NOW() - INTERVAL 4 MINUTE,  25.00);
 
 -- Deliveries (triggers automatically synchronize orders.order_status) ------
-INSERT INTO delivery (order_no, delivery_status) VALUES
- (1001,'Delivered'),
- (1003,'Delivered'),
- (1005,'Delivered'),
- (1006,'Delivered'),
- (1008,'Delivered'),
- (1009,'Dispatched');
+INSERT INTO delivery (rider_id, order_no, delivery_status) VALUES
+ (1,1001,'Delivered'),
+ (2,1003,'Delivered'),
+ (1,1005,'Delivered'),
+ (3,1006,'Delivered'),
+ (2,1008,'Delivered'),
+ (1,1009,'Dispatched');
 
 -- Final statuses -----------------------------------------------------------
 UPDATE orders SET order_status='Released'        WHERE order_no IN (1002,1004,1007);

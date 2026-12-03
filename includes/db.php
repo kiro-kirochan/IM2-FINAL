@@ -73,7 +73,7 @@ function db_message(PDOException $e): string
     }
     $code = (int)($info[1] ?? 0);
     if ($code === 1062) return 'That value already exists.';
-    if ($code === 1451) return 'This record cannot be deleted because existing orders or customers reference it.';
+    if ($code === 1451) return 'This record cannot be deleted because existing orders, deliveries, or customers reference it.';
     if ($code === 1452) return 'That record points to something that does not exist.';
     if ($code === 4025 || $code === 3819) return 'A value is outside what the database allows (check quantities, prices and status).';
     return 'Database error. Please check your input and try again.';

@@ -1,7 +1,13 @@
 <?php
 require_once __DIR__ . '/../includes/layout.php';
 
-$tabs = ['daily' => 'Daily sales', 'services' => 'Service sales', 'unpaid' => 'Unpaid balances', 'zones' => 'Deliveries by barangay'];
+$tabs = [
+    'daily'    => 'Daily sales',
+    'services' => 'Service sales',
+    'unpaid'   => 'Unpaid balances',
+    'zones'    => 'Deliveries by barangay',
+    'riders'   => 'Deliveries by rider',
+];
 $r = $_GET['r'] ?? 'daily';
 if (!isset($tabs[$r])) $r = 'daily';
 $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['from'] ?? '') ? $_GET['from'] : date('Y-m-d', strtotime('-30 days'));
@@ -144,7 +150,7 @@ page_start('Reports', 'reports', [
     </div>
   </article>
 
-<?php else:
+<?php elseif ($r === 'zones'):
     $rows = q_all("SELECT z.barangay, z.delivery_fee,
                           COUNT(o.order_no) AS delivery_orders,
                           COALESCE(SUM(d.delivery_status = 'Delivered'), 0) AS ok,
@@ -185,6 +191,51 @@ page_start('Reports', 'reports', [
             <td class="num"><?= (int)$x['failed'] ?></td>
             <td class="num"><?= (int)$x['out_now'] ?></td>
             <td class="num"><b><?= peso($x['fee_total']) ?></b></td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  </article>
+
+<?php else:
+    $rows = q_all("SELECT r.rider_name, r.vehicle, r.rider_contact_number,
+                          COUNT(o.order_no) AS dispatches,
+                          COALESCE(SUM(d.delivery_status = 'Delivered'), 0) AS ok,
+                          COALESCE(SUM(d.delivery_status = 'Failed'), 0) AS failed,
+                          COALESCE(SUM(d.delivery_status = 'Dispatched'), 0) AS out_now
+                   FROM riders r
+                   LEFT JOIN delivery d ON d.rider_id = r.rider_id
+                   LEFT JOIN orders o   ON o.order_no = d.order_no
+                                       AND o.order_status <> 'Cancelled'
+                                       AND DATE(o.order_date) BETWEEN ? AND ?
+                   GROUP BY r.rider_id, r.rider_name, r.vehicle, r.rider_contact_number
+                   ORDER BY dispatches DESC, r.rider_name", [$from, $to]); ?>
+  <article class="table-card">
+    <header><h2>Deliveries by rider</h2></header>
+    <div class="overflow-auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Rider</th>
+            <th>Vehicle</th>
+            <th>Contact</th>
+            <th class="num">Dispatches</th>
+            <th class="num">Delivered</th>
+            <th class="num">Failed</th>
+            <th class="num">Out now</th>
+          </tr>
+        </thead>
+        <tbody>
+        <?php foreach ($rows as $x): ?>
+          <tr>
+            <td><b><?= e($x['rider_name']) ?></b></td>
+            <td><?= e($x['vehicle']) ?></td>
+            <td><?= e($x['rider_contact_number']) ?></td>
+            <td class="num"><?= (int)$x['dispatches'] ?></td>
+            <td class="num"><?= (int)$x['ok'] ?></td>
+            <td class="num"><?= (int)$x['failed'] ?></td>
+            <td class="num"><?= (int)$x['out_now'] ?></td>
           </tr>
         <?php endforeach; ?>
         </tbody>

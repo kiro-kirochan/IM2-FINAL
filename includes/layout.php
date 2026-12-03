@@ -12,6 +12,7 @@ const NAV = [
 const NAV_SETUP = [
     ['services/', 'services', 'Services & Prices'],
     ['zones/',    'zones',    'Barangay Fees'],
+    ['riders/',   'riders',   'Delivery Riders'],
 ];
 
 function page_start(string $title, string $active = '', array $opts = []): void
